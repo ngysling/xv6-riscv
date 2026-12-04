@@ -101,4 +101,7 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  uint64 queueNumber;          // a pids location in queue
+  uint64 iterCount;            // count of iterations since process was last run
+  uint64 iterLeft;             // remaining iterations at current queue level 
 };
