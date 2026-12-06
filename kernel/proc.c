@@ -433,6 +433,7 @@ scheduler(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
+  struct proc *ran = ((void*)0); 
 
   c->proc = 0;
   for (;;) {
@@ -445,24 +446,36 @@ scheduler(void)
     intr_off();
 
     int found = 0;
-    int lowestQueue = 3; // start at 3 and go down 
+    ran = ((void*)0);
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
-      if (p->state == RUNNABLE && lowestQueue > p->queueNumber) { 
-        lowestQueue = p->queueNumber; 
+      if(p->state == RUNNABLE && p->queueNumber < 3) {
+        int limit = (p->queueNumber == 0) ? 500 : (32 - (8 * p->queueNumber));
+        if(p->idleIterCount > limit) {
+          p->queueNumber++;
+          p->idleIterCount = 0;
+          p->iterLeft = (p->queueNumber > 0) ? (32 - (8 * p->queueNumber)) : 500;
+        }
+      }
+      release(&p->lock);
+    }
+    int highestQueue = -1; // so we can catch 3
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE && highestQueue < p->queueNumber) { 
+        highestQueue = p->queueNumber; 
       } 
       release(&p->lock); 
     }
 
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
-      if (p->state == RUNNABLE && p->queueNumber == lowestQueue) {
+      if (p->state == RUNNABLE && p->queueNumber == highestQueue) {
         // Switch to chosen process.  It is the process's job
         // to release its lock and then reacquire it
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
-        p->idleIterCount = 0;
         if (p->iterLeft != 0) { 
           p->iterLeft--; 
         } 
@@ -471,20 +484,33 @@ scheduler(void)
            if(p->queueNumber > 0) { 
              p->queueNumber--; 
            }
-           p->idleIterCount = 0; 
            if(p->queueNumber > 0) { 
              p->iterLeft = (32 - (8 * p->queueNumber)); // queue 3 for 8 iterations, 2 for 16, 1 for 24 0 for 500
            } else { 
              p->iterLeft = 500; 
            } 
         }
-        printk("process [%s:%d] is running for [%d] iterations in queue [%d] after being idle for [%d] cycles \n", p->name, p->pid, p->iterLeft, p->queueNumber, p->idleIterCount); 
+          printk("process [%s:%d] is running for [%d] iterations in queue [%d] after being idle for [%d] cycles \n", p->name, p->pid, p->iterLeft, p->queueNumber, p->idleIterCount); 
         // Don't re-enable interrupts on release.
         mycpu()->intena = 0;
         // Process is done running for now.
         // It should have changed its p->state before coming back.
+        ran = p; 
         c->proc = 0;
         found = 1;
+        release(&p->lock); 
+        break; 
+      }
+      release(&p->lock);
+    }
+    for(p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if(found == 1) {
+        if(p == ran) {
+          p->idleIterCount = 0;
+        } else if(p->state == RUNNABLE) {
+          p->idleIterCount++;
+        }
       }
       release(&p->lock);
     }
