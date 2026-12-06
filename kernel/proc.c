@@ -445,10 +445,10 @@ scheduler(void)
     intr_off();
 
     int found = 0;
-    int lowestQueue = NQUEUE; 
+    int lowestQueue = 3; // start at 3 and go down 
     for (p = proc; p < &proc[NPROC]; p++) {
       acquire(&p->lock);
-      if (p->state == RUNNABLE && best > p->queueNumber) { 
+      if (p->state == RUNNABLE && lowestQueue > p->queueNumber) { 
         lowestQueue = p->queueNumber; 
       } 
       release(&p->lock); 
@@ -463,7 +463,9 @@ scheduler(void)
         p->state = RUNNING;
         c->proc = p;
         p->idleIterCount = 0;
-        p->iterLeft--; 
+        if (p->iterLeft != 0) { 
+          p->iterLeft--; 
+        } 
         swtch(&c->context, &p->context);
         if(p->iterLeft == 0) { 
            if(p->queueNumber > 0) { 
@@ -471,15 +473,14 @@ scheduler(void)
            }
            p->idleIterCount = 0; 
            if(p->queueNumber > 0) { 
-             p->iterLeft = (32 - (8 * p->queueNumber)) // queue 3 for 8 iterations, 2 for 16, 1 for 24 0 for 500
+             p->iterLeft = (32 - (8 * p->queueNumber)); // queue 3 for 8 iterations, 2 for 16, 1 for 24 0 for 500
            } else { 
              p->iterLeft = 500; 
            } 
         }
-        // printk("process [%s:%d] is running\n", p->name, p->pid); 
+        printk("process [%s:%d] is running for [%d] iterations in queue [%d] after being idle for [%d] cycles \n", p->name, p->pid, p->iterLeft, p->queueNumber, p->idleIterCount); 
         // Don't re-enable interrupts on release.
         mycpu()->intena = 0;
-
         // Process is done running for now.
         // It should have changed its p->state before coming back.
         c->proc = 0;
